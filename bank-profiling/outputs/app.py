@@ -3,23 +3,16 @@
 #  Desktop GUI Application — Tkinter
 #  Ardhi University — Financial Sector Supervision Project
 #
-#  IMPROVEMENTS IN THIS VERSION:
-#  1. Per-cell colour coding in Analysis table:
-#       - RED   → ratio value did NOT meet BOT threshold
-#       - BLUE  → ratio value meets/exceeds BOT threshold
-#  2. Five-tier Performance Status (replaces binary PASS/FAIL):
-#       - Excellent  → 0 failed ratios
-#       - Very Good  → 1 failed ratio
-#       - Good       → 2 failed ratios
-#       - Bad        → 3 failed ratios
-#       - Very Bad   → 4-5 failed ratios
-#  3. Multi-format data upload: CSV, Excel, PDF, Word
-#  4. FIX: PDF output folder now sits next to app.py
-#  5. FIX: PDF Reports shows ALL years when "All Years" selected
+#  CHANGES IN THIS VERSION:
+#  - Removed BOT Green, Blue Pro, Midnight Black themes
+#  - Only Dark theme remains
+#  - Default background changed to WHITE
+#  - Added Background Colour Picker button in top bar
+#  - User can choose any background colour they like
 # ============================================================
 
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, colorchooser
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -28,6 +21,7 @@ from fpdf import FPDF
 import os
 import threading
 
+# ── Optional readers for PDF / Word uploads ────────────────
 try:
     import pdfplumber
     PDFPLUMBER_AVAILABLE = True
@@ -45,11 +39,11 @@ except ImportError:
 # ============================================================
 
 BOT_THRESHOLDS = {
-    "capital_adequacy_pct": {"min": 12.0, "max": None,  "label": "Capital Adequacy Ratio (CAR)"},
-    "npl_ratio_pct":        {"min": None, "max": 10.0,  "label": "Non-Performing Loans (NPL)"},
-    "roa_pct":              {"min": 1.0,  "max": None,  "label": "Return on Assets (ROA)"},
-    "liquidity_ratio_pct":  {"min": 20.0, "max": None,  "label": "Liquidity Ratio"},
-    "roe_pct":              {"min": 8.0,  "max": None,  "label": "Return on Equity (ROE)"},
+    "capital_adequacy_pct":  {"min": 12.0, "max": None,  "label": "Capital Adequacy Ratio (CAR)"},
+    "npl_ratio_pct":         {"min": None, "max": 10.0,  "label": "Non-Performing Loans (NPL)"},
+    "roa_pct":               {"min": 1.0,  "max": None,  "label": "Return on Assets (ROA)"},
+    "liquidity_ratio_pct":   {"min": 20.0, "max": None,  "label": "Liquidity Ratio"},
+    "roe_pct":               {"min": 8.0,  "max": None,  "label": "Return on Equity (ROE)"},
 }
 
 REQUIRED_COLUMNS = [
@@ -90,67 +84,58 @@ def get_performance_tier(failed_count, car_failed=False):
         return "Very Bad",   "verybad"
 
 # ============================================================
-# THEMES
+# SINGLE THEME — Dark
+# Background (bg) starts as WHITE; user can change it via
+# the colour picker button.  All other colours stay dark.
 # ============================================================
 
-THEMES = {
-    "🌙 Dark": {
-        "bg": "#0D1117", "sidebar": "#0A0F14", "card": "#161B22",
-        "card2": "#1C2330", "topbar": "#161B22", "border": "#30363D",
-        "text": "#E6EDF3", "muted": "#8B949E", "dim": "#6E7681",
-        "accent": "#F0A500", "accent2": "#E08C00",
-        "pass_c": "#2E86AB", "fail_c": "#E84855",
-        "tier_excellent": "#00C851", "tier_verygood": "#2E86AB",
-        "tier_good": "#F0A500", "tier_bad": "#FF8C00", "tier_verybad": "#E84855",
-        "chart_bg": "#161B22", "chart_gr": "#21262D",
-        "nav_sel": "#1E3A5F", "btn_fg": "#0D1117",
-    },
-    "🟢 BOT Green": {
-        "bg": "#0A1A0F", "sidebar": "#061209", "card": "#0F2318",
-        "card2": "#163020", "topbar": "#0F2318", "border": "#1E4A2A",
-        "text": "#D8F0DC", "muted": "#7EAF87", "dim": "#4A7A54",
-        "accent": "#2ECC71", "accent2": "#27AE60",
-        "pass_c": "#00E676", "fail_c": "#FF5252",
-        "tier_excellent": "#00E676", "tier_verygood": "#1DE9B6",
-        "tier_good": "#FFEB3B", "tier_bad": "#FF9800", "tier_verybad": "#FF5252",
-        "chart_bg": "#0F2318", "chart_gr": "#163020",
-        "nav_sel": "#1A4A28", "btn_fg": "#061209",
-    },
-    "🔵 Blue Pro": {
-        "bg": "#0B1727", "sidebar": "#081120", "card": "#112033",
-        "card2": "#18304A", "topbar": "#112033", "border": "#1E3A58",
-        "text": "#E8F4FD", "muted": "#8BAABF", "dim": "#5A7A94",
-        "accent": "#00B4D8", "accent2": "#0096C7",
-        "pass_c": "#00B4D8", "fail_c": "#FF6B6B",
-        "tier_excellent": "#00E5FF", "tier_verygood": "#00B4D8",
-        "tier_good": "#FFD600", "tier_bad": "#FF9800", "tier_verybad": "#FF6B6B",
-        "chart_bg": "#112033", "chart_gr": "#18304A",
-        "nav_sel": "#1A3A5C", "btn_fg": "#081120",
-    },
-    "⚫ Midnight Black": {
-        "bg": "#050505", "sidebar": "#020202", "card": "#0E0E0E",
-        "card2": "#181818", "topbar": "#0E0E0E", "border": "#2A2A2A",
-        "text": "#F0F0F0", "muted": "#888888", "dim": "#555555",
-        "accent": "#BB86FC", "accent2": "#9A67EA",
-        "pass_c": "#03DAC6", "fail_c": "#CF6679",
-        "tier_excellent": "#03DAC6", "tier_verygood": "#BB86FC",
-        "tier_good": "#FFD740", "tier_bad": "#FF9800", "tier_verybad": "#CF6679",
-        "chart_bg": "#0E0E0E", "chart_gr": "#1A1A1A",
-        "nav_sel": "#1E1E3A", "btn_fg": "#050505",
-    },
+THEME = {
+    # ── background colours ──────────────────────────────────
+    "bg":       "#FFFFFF",   # ← white by default (user-changeable)
+    "sidebar":  "#0A0F14",
+    "card":     "#161B22",
+    "card2":    "#1C2330",
+    "topbar":   "#161B22",
+    "border":   "#30363D",
+    # ── text ────────────────────────────────────────────────
+    "text":     "#E6EDF3",
+    "muted":    "#8B949E",
+    "dim":      "#6E7681",
+    # ── accent ──────────────────────────────────────────────
+    "accent":   "#F0A500",
+    "accent2":  "#E08C00",
+    # ── ratio cell colours ──────────────────────────────────
+    "pass_c":   "#2E86AB",   # blue  — ratio met
+    "fail_c":   "#E84855",   # red   — ratio failed
+    # ── five performance tier colours ───────────────────────
+    "tier_excellent": "#00C851",
+    "tier_verygood":  "#2E86AB",
+    "tier_good":      "#F0A500",
+    "tier_bad":       "#FF8C00",
+    "tier_verybad":   "#E84855",
+    # ── chart ───────────────────────────────────────────────
+    "chart_bg": "#161B22",
+    "chart_gr": "#21262D",
+    # ── misc ────────────────────────────────────────────────
+    "nav_sel":  "#1E3A5F",
+    "btn_fg":   "#0D1117",
 }
 
-T = THEMES["🌙 Dark"]
+# Working copy of the theme (bg is mutated when user picks a colour)
+T = dict(THEME)
 
-# ── FIX 1: pdf_downloads sits right next to app.py ──────────
-DEFAULT_PDF_OUTPUT_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "pdf_downloads"
+DEFAULT_PDF_OUTPUT_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "pdf_downloads")
 )
 
 TREND_PALETTE = [
     "#58A4B0", "#F0A500", "#A663CC", "#E84855",
     "#4CAF82", "#FF9F43", "#48CAE4", "#F368E0",
 ]
+
+# ============================================================
+# FONTS
+# ============================================================
 
 FONT_TITLE = ("Helvetica", 20, "bold")
 FONT_SUB   = ("Helvetica", 11)
@@ -187,13 +172,22 @@ def clean_data(df, report=False):
     if comma_fixed:
         issues.append(f"  [FIXED]  Removed commas from {comma_fixed} cell(s)")
 
+    unreadable = []
     for col in NUMERIC_COLS:
         if col in df.columns:
             before_nulls = int(df[col].isna().sum())
             df[col] = pd.to_numeric(df[col], errors="coerce")
             new_nulls = int(df[col].isna().sum()) - before_nulls
             if new_nulls > 0:
-                issues.append(f"  [FIXED]  {new_nulls} unreadable value(s) in {col}")
+                bad = df[df[col].isna()][["bank_name", "year"]]
+                for _, r in bad.iterrows():
+                    yr = int(r["year"]) if not pd.isna(r["year"]) else "?"
+                    unreadable.append(f"    {r['bank_name']} {yr} -> {col}")
+    if unreadable:
+        issues.append(f"  [FIXED]  {len(unreadable)} unreadable value(s) -> will be filled:")
+        issues.extend(unreadable[:8])
+        if len(unreadable) > 8:
+            issues.append(f"    ... and {len(unreadable)-8} more")
 
     before_len = len(df)
     df = df.dropna(subset=["bank_name", "year"])
@@ -235,6 +229,7 @@ def clean_data(df, report=False):
 
     if still_missing:
         issues.append(f"  [WARNING]  Could not fill: {', '.join(still_missing)}")
+        issues.append(f"             Please fix these values manually in your CSV.")
 
     if not issues:
         issues.append("  No problems found — data is already clean!")
@@ -296,22 +291,22 @@ def check_compliance(df):
     return df
 
 # ============================================================
-# FILE READERS
+# FILE READERS — PDF / Word
 # ============================================================
 
 def read_pdf_table(path):
     if not PDFPLUMBER_AVAILABLE:
         raise RuntimeError(
-            "PDF support requires pdfplumber.\n"
+            "PDF support requires 'pdfplumber'.\n"
             "Install it with:  pip install pdfplumber")
     headers = None
     rows = []
     with pdfplumber.open(path) as pdf:
         for page in pdf.pages:
             for table in page.extract_tables():
-                if not table:
+                if not table or len(table) < 1:
                     continue
-                this_header = [str(c).strip() if c else "" for c in table[0]]
+                this_header = [str(c).strip() if c is not None else "" for c in table[0]]
                 body = table[1:]
                 if headers is None:
                     headers = this_header
@@ -319,25 +314,29 @@ def read_pdf_table(path):
                 elif this_header == headers:
                     rows.extend(body)
                 else:
-                    rows.extend(table)
+                    if this_header and all(h == "" for h in this_header):
+                        rows.extend(body)
+                    else:
+                        rows.extend(table)
     if headers is None or not rows:
-        raise ValueError("No data table found in this PDF.")
+        raise ValueError("No data table found inside this PDF.")
     clean_rows = [
         [("" if c is None else str(c).replace("\n", " ").strip()) for c in row]
         for row in rows
     ]
     return pd.DataFrame(clean_rows, columns=headers)
 
+
 def read_word_table(path):
     if not DOCX_AVAILABLE:
         raise RuntimeError(
-            "Word support requires python-docx.\n"
+            "Word support requires 'python-docx'.\n"
             "Install it with:  pip install python-docx")
     doc = DocxDocument(path)
     if not doc.tables:
-        raise ValueError("No table found in this Word document.")
+        raise ValueError("No table found inside this Word document.")
     table = doc.tables[0]
-    grid  = [[cell.text.strip() for cell in row.cells] for row in table.rows]
+    grid = [[cell.text.strip() for cell in row.cells] for row in table.rows]
     if len(grid) < 2:
         raise ValueError("The table in this Word document has no data rows.")
     return pd.DataFrame(grid[1:], columns=grid[0])
@@ -347,8 +346,9 @@ def read_word_table(path):
 # ============================================================
 
 def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
-    pdf  = FPDF(orientation="P", unit="mm", format="A4")
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=15)
+
     rows = bank_df if year is None else bank_df[bank_df["year"] == int(year)]
     if len(rows) == 0:
         raise ValueError(f"No data for {bank_name} in year {year}")
@@ -356,7 +356,6 @@ def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
     for _, row in rows.iterrows():
         pdf.add_page()
 
-        # Header
         pdf.set_fill_color(13, 17, 23)
         pdf.rect(0, 0, 210, 30, style="F")
         pdf.set_fill_color(240, 165, 0)
@@ -370,7 +369,6 @@ def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
         pdf.set_xy(10, 18)
         pdf.cell(0, 6, "Bank of Tanzania | Supervision Report | FS-01 System", ln=True)
 
-        # Bank info band
         pdf.set_fill_color(22, 27, 34)
         pdf.rect(10, 36, 190, 22, style="F")
         pdf.set_text_color(240, 165, 0)
@@ -383,7 +381,6 @@ def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
         pdf.cell(90, 5, f"Financial Year: {int(row['year'])}")
         pdf.cell(0, 5, f"Total Assets: TZS {row['total_assets_bn_tzs']:,.1f} Billion", ln=True)
 
-        # Table header
         pdf.set_xy(10, 64)
         pdf.set_fill_color(28, 35, 48)
         pdf.set_text_color(240, 165, 0)
@@ -394,7 +391,6 @@ def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
         pdf.cell(34, 9, "Status",        border=0, fill=True, align="C")
         pdf.ln()
 
-        # Ratio rows
         pdf.set_font("Helvetica", "", 10)
         for idx, (ratio, info) in enumerate(BOT_THRESHOLDS.items()):
             value  = row[ratio]
@@ -404,25 +400,35 @@ def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
             pdf.set_fill_color(*bg)
             pdf.set_text_color(220, 220, 220)
             pdf.cell(82, 9, f"  {info['label']}", border=0, fill=True)
-            pdf.set_text_color(46, 134, 171) if passed else pdf.set_text_color(232, 72, 85)
+            if passed:
+                pdf.set_text_color(46, 134, 171)
+            else:
+                pdf.set_text_color(232, 72, 85)
             pdf.cell(28, 9, f"{value:.1f}%", border=0, fill=True, align="C")
             pdf.set_text_color(150, 150, 150)
             pdf.cell(36, 9, thresh, border=0, fill=True, align="C")
-            pdf.set_text_color(46, 134, 171) if passed else pdf.set_text_color(232, 72, 85)
-            pdf.cell(34, 9, "  PASS" if passed else "  FAIL", border=0, fill=True)
+            if passed:
+                pdf.set_text_color(46, 134, 171)
+                pdf.cell(34, 9, "  PASS", border=0, fill=True)
+            else:
+                pdf.set_text_color(232, 72, 85)
+                pdf.cell(34, 9, "  FAIL", border=0, fill=True)
             pdf.ln()
 
-        # Verdict banner
         pdf.set_xy(10, pdf.get_y() + 10)
         tier_label = row["performance"]
         failed_n   = int(row["failed_count"])
         car_failed = not row["capital_adequacy_pct_pass"]
+
         tier_colours = {
-            "Excellent": (0, 200, 81),   "Very Good": (46, 134, 171),
-            "Good":      (240, 165, 0),  "Bad":       (255, 140, 0),
-            "Very Bad":  (232, 72, 85),
+            "Excellent": (0,   200, 81),
+            "Very Good": (46,  134, 171),
+            "Good":      (240, 165, 0),
+            "Bad":       (255, 140, 0),
+            "Very Bad":  (232, 72,  85),
         }
-        pdf.set_fill_color(*tier_colours.get(tier_label, (100, 100, 100)))
+        r, g, b = tier_colours.get(tier_label, (100, 100, 100))
+        pdf.set_fill_color(r, g, b)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", "B", 12)
         if car_failed:
@@ -431,7 +437,6 @@ def generate_pdf_scorecard(bank_name, bank_df, output_folder, year=None):
             verdict = f"PERFORMANCE: {tier_label.upper()}  ({failed_n} ratio{'s' if failed_n != 1 else ''} failed)"
         pdf.cell(0, 13, verdict, fill=True, align="C", ln=True)
 
-        # Footer
         pdf.set_fill_color(13, 17, 23)
         pdf.rect(0, 273, 210, 24, style="F")
         pdf.set_xy(10, 278)
@@ -458,129 +463,153 @@ class BankProfilingApp(tk.Tk):
         self.title("FS-01  ·  Bank Performance Profiling System  —  Ardhi University")
         self.geometry("1280x800")
         self.minsize(1050, 680)
-        self.df             = None
-        self.raw_df         = None
-        self._current_fig   = None
-        self._current_theme = "🌙 Dark"
-        self.output_folder  = DEFAULT_PDF_OUTPUT_DIR
+
+        self.df            = None
+        self.raw_df        = None
+        self._current_fig  = None
+        self.output_folder = DEFAULT_PDF_OUTPUT_DIR
         os.makedirs(self.output_folder, exist_ok=True)
+
         self._apply_ttk_style()
         self._build_ui()
-        self._apply_theme()
 
-    # ── TTK STYLE ─────────────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # TTK STYLE
+    # ──────────────────────────────────────────────────────────
 
     def _apply_ttk_style(self):
         style = ttk.Style()
         style.theme_use("clam")
-        t = THEMES[self._current_theme]
+
         style.configure("App.Treeview",
-                        background=t["card"], foreground=t["text"],
-                        fieldbackground=t["card"], rowheight=30,
+                        background=T["card"], foreground=T["text"],
+                        fieldbackground=T["card"], rowheight=30,
                         font=FONT_SMALL, borderwidth=0)
         style.configure("App.Treeview.Heading",
-                        background=t["card2"], foreground=t["accent"],
+                        background=T["card2"], foreground=T["accent"],
                         font=FONT_BOLD, relief="flat", borderwidth=0)
         style.map("App.Treeview",
-                  background=[("selected", t["nav_sel"])],
-                  foreground=[("selected", t["text"])])
-        style.configure("App.TCombobox",
-                        fieldbackground=t["card2"], background=t["card2"],
-                        foreground=t["text"], arrowcolor=t["accent"],
-                        bordercolor=t["border"],
-                        lightcolor=t["card2"], darkcolor=t["card2"])
-        style.map("App.TCombobox",
-                  fieldbackground=[("readonly", t["card2"])],
-                  foreground=[("readonly", t["text"])],
-                  selectbackground=[("readonly", t["card2"])],
-                  selectforeground=[("readonly", t["text"])])
-        self.option_add("*TCombobox*Listbox.background",       t["card2"])
-        self.option_add("*TCombobox*Listbox.foreground",       t["text"])
-        self.option_add("*TCombobox*Listbox.selectBackground", t["nav_sel"])
-        self.option_add("*TCombobox*Listbox.selectForeground", t["text"])
+                  background=[("selected", T["nav_sel"])],
+                  foreground=[("selected", T["text"])])
 
-    # ── UI CONSTRUCTION ────────────────────────────────────────
+        style.configure("App.TCombobox",
+                        fieldbackground=T["card2"], background=T["card2"],
+                        foreground=T["text"], arrowcolor=T["accent"],
+                        bordercolor=T["border"],
+                        lightcolor=T["card2"], darkcolor=T["card2"])
+        style.map("App.TCombobox",
+                  fieldbackground=[("readonly", T["card2"])],
+                  foreground=[("readonly", T["text"])],
+                  selectbackground=[("readonly", T["card2"])],
+                  selectforeground=[("readonly", T["text"])])
+        self.option_add("*TCombobox*Listbox.background",       T["card2"])
+        self.option_add("*TCombobox*Listbox.foreground",       T["text"])
+        self.option_add("*TCombobox*Listbox.selectBackground", T["nav_sel"])
+        self.option_add("*TCombobox*Listbox.selectForeground", T["text"])
+
+    # ──────────────────────────────────────────────────────────
+    # UI CONSTRUCTION
+    # ──────────────────────────────────────────────────────────
 
     def _build_ui(self):
-        t = THEMES[self._current_theme]
-
-        self.sidebar = tk.Frame(self, bg=t["sidebar"], width=230)
+        # ── SIDEBAR ──────────────────────────────────────────
+        self.sidebar = tk.Frame(self, bg=T["sidebar"], width=230)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
-        logo_f = tk.Frame(self.sidebar, bg=t["sidebar"], height=80)
+        logo_f = tk.Frame(self.sidebar, bg=T["sidebar"], height=80)
         logo_f.pack(fill="x")
         logo_f.pack_propagate(False)
         self.lbl_logo = tk.Label(logo_f, text="FS-01",
                                  font=("Helvetica", 24, "bold"),
-                                 bg=t["sidebar"], fg=t["accent"])
+                                 bg=T["sidebar"], fg=T["accent"])
         self.lbl_logo.pack(pady=(18, 0))
         self.lbl_sub = tk.Label(logo_f, text="Bank Profiling System",
                                 font=("Helvetica", 8),
-                                bg=t["sidebar"], fg=t["muted"])
+                                bg=T["sidebar"], fg=T["muted"])
         self.lbl_sub.pack()
 
-        self.div1 = tk.Frame(self.sidebar, bg=t["border"], height=1)
-        self.div1.pack(fill="x", padx=16, pady=(10, 0))
-
-        self.lbl_nav = tk.Label(self.sidebar, text="NAVIGATION",
-                                font=("Helvetica", 8, "bold"),
-                                bg=t["sidebar"], fg=t["dim"])
-        self.lbl_nav.pack(anchor="w", padx=18, pady=(16, 6))
+        tk.Frame(self.sidebar, bg=T["border"], height=1).pack(
+            fill="x", padx=16, pady=(10, 0))
+        tk.Label(self.sidebar, text="NAVIGATION",
+                 font=("Helvetica", 8, "bold"),
+                 bg=T["sidebar"], fg=T["dim"]).pack(
+                 anchor="w", padx=18, pady=(16, 6))
 
         self.nav_buttons = {}
-        nav_items = [
+        for label, key, cmd in [
             ("  ⬆  Upload Data",  "upload",    self._show_upload),
             ("  ≡  Analysis",      "analysis",  self._show_analysis),
             ("  ◉  Dashboard",     "dashboard", self._show_dashboard),
             ("  ⬇  PDF Reports",  "reports",   self._show_reports),
-        ]
-        for label, key, cmd in nav_items:
+        ]:
             btn = tk.Button(self.sidebar, text=label, font=FONT_LABEL,
-                            bg=t["sidebar"], fg=t["muted"], bd=0,
-                            activebackground=t["card"],
-                            activeforeground=t["accent"],
+                            bg=T["sidebar"], fg=T["muted"], bd=0,
+                            activebackground=T["card"],
+                            activeforeground=T["accent"],
                             anchor="w", padx=14, pady=11,
                             cursor="hand2", command=cmd)
             btn.pack(fill="x", padx=8, pady=1)
             self.nav_buttons[key] = btn
 
-        self.div2 = tk.Frame(self.sidebar, bg=t["border"], height=1)
-        self.div2.pack(fill="x", padx=16, pady=(16, 0))
+        tk.Frame(self.sidebar, bg=T["border"], height=1).pack(
+            fill="x", padx=16, pady=(16, 0))
 
         self.status_var = tk.StringVar(value="No data loaded")
-        self.lbl_status = tk.Label(self.sidebar, textvariable=self.status_var,
-                                   font=FONT_SMALL, bg=t["sidebar"], fg=t["muted"],
-                                   wraplength=196, justify="left")
-        self.lbl_status.pack(side="bottom", padx=16, pady=18, anchor="w")
+        tk.Label(self.sidebar, textvariable=self.status_var,
+                 font=FONT_SMALL, bg=T["sidebar"], fg=T["muted"],
+                 wraplength=196, justify="left").pack(
+                 side="bottom", padx=16, pady=18, anchor="w")
 
-        self.main_frame = tk.Frame(self, bg=t["bg"])
+        # ── MAIN CONTENT ─────────────────────────────────────
+        self.main_frame = tk.Frame(self, bg=T["bg"])
         self.main_frame.pack(side="left", fill="both", expand=True)
 
-        self.topbar = tk.Frame(self.main_frame, bg=t["topbar"], height=58)
+        # Top bar
+        self.topbar = tk.Frame(self.main_frame, bg=T["topbar"], height=58)
         self.topbar.pack(fill="x")
         self.topbar.pack_propagate(False)
-        self.topbar_accent = tk.Frame(self.topbar, bg=t["accent"], width=4)
+
+        self.topbar_accent = tk.Frame(self.topbar, bg=T["accent"], width=4)
         self.topbar_accent.pack(side="left", fill="y")
+
         self.lbl_page_title = tk.Label(self.topbar, text="Upload Bank Data",
-                                       font=FONT_LARGE, bg=t["topbar"], fg=t["text"])
+                                       font=FONT_LARGE, bg=T["topbar"], fg=T["text"])
         self.lbl_page_title.pack(side="left", padx=20, pady=16)
+
         self.lbl_page_sub = tk.Label(self.topbar,
-                                     text="Load a CSV, Excel, PDF, or Word file to begin",
-                                     font=FONT_SMALL, bg=t["topbar"], fg=t["muted"])
+                                     text="Load a CSV, Excel, PDF, or Word file",
+                                     font=FONT_SMALL, bg=T["topbar"], fg=T["muted"])
         self.lbl_page_sub.pack(side="left", pady=16)
 
-        tk.Label(self.topbar, text="Theme:", font=FONT_SMALL,
-                 bg=t["topbar"], fg=t["muted"]).pack(side="right", padx=(0, 4))
-        self.theme_var = tk.StringVar(value=self._current_theme)
-        self.theme_combo = ttk.Combobox(
-            self.topbar, textvariable=self.theme_var,
-            values=list(THEMES.keys()), width=18,
-            state="readonly", style="App.TCombobox")
-        self.theme_combo.pack(side="right", padx=(0, 16))
-        self.theme_combo.bind("<<ComboboxSelected>>", self._on_theme_change)
+        # ── BACKGROUND COLOUR PICKER (right side of topbar) ──
+        tk.Button(self.topbar, text="🎨 Background Colour",
+                  font=FONT_SMALL,
+                  bg=T["card2"], fg=T["text"],
+                  padx=10, pady=6, bd=0,
+                  cursor="hand2",
+                  activebackground=T["border"],
+                  command=self._pick_bg_colour).pack(
+                  side="right", padx=(0, 16))
 
-        self.container = tk.Frame(self.main_frame, bg=t["bg"])
+        # Reset button
+        tk.Button(self.topbar, text="↺ Reset",
+                  font=FONT_SMALL,
+                  bg=T["card2"], fg=T["muted"],
+                  padx=8, pady=6, bd=0,
+                  cursor="hand2",
+                  activebackground=T["border"],
+                  command=self._reset_bg_colour).pack(
+                  side="right", padx=(0, 6))
+
+        # Colour preview swatch
+        self.bg_swatch = tk.Label(self.topbar, text="  ",
+                                  bg=T["bg"], width=3,
+                                  relief="flat")
+        self.bg_swatch.pack(side="right", padx=(0, 4))
+
+        # Page container
+        self.container = tk.Frame(self.main_frame, bg=T["bg"])
         self.container.pack(fill="both", expand=True, padx=20, pady=16)
 
         self.pages = {}
@@ -590,89 +619,68 @@ class BankProfilingApp(tk.Tk):
         self._build_reports_page()
         self._show_upload()
 
-    # ── THEME ENGINE ───────────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # BACKGROUND COLOUR PICKER
+    # ──────────────────────────────────────────────────────────
 
-    def _on_theme_change(self, event=None):
-        self._current_theme = self.theme_var.get()
-        global T
-        T = THEMES[self._current_theme]
-        self._apply_ttk_style()
-        self._apply_theme()
-        if self.df is not None:
-            if self._current_fig is not None:
-                plt.close(self._current_fig)
-                self._current_fig = None
-            for w in self.chart_frame.winfo_children():
-                w.destroy()
-            self._draw_dashboard()
+    def _pick_bg_colour(self):
+        """Open a colour chooser dialog and apply the chosen colour as the background."""
+        result = colorchooser.askcolor(
+            color=T["bg"],
+            title="Choose Background Colour",
+            parent=self)
+        if result and result[1]:
+            chosen = result[1]   # hex string e.g. "#FFEECC"
+            self._apply_bg_colour(chosen)
 
-    def _apply_theme(self):
-        t = THEMES[self._current_theme]
-        self.configure(bg=t["bg"])
-        self.sidebar.configure(bg=t["sidebar"])
-        self.lbl_logo.configure(bg=t["sidebar"], fg=t["accent"])
-        self.lbl_sub.configure(bg=t["sidebar"], fg=t["muted"])
-        self.div1.configure(bg=t["border"])
-        self.div2.configure(bg=t["border"])
-        self.lbl_nav.configure(bg=t["sidebar"], fg=t["dim"])
-        self.lbl_status.configure(bg=t["sidebar"], fg=t["muted"])
-        self.main_frame.configure(bg=t["bg"])
-        self.topbar.configure(bg=t["topbar"])
-        self.topbar_accent.configure(bg=t["accent"])
-        self.lbl_page_title.configure(bg=t["topbar"], fg=t["text"])
-        self.lbl_page_sub.configure(bg=t["topbar"], fg=t["muted"])
-        self.container.configure(bg=t["bg"])
-        for k, btn in self.nav_buttons.items():
-            btn.configure(bg=t["sidebar"], fg=t["muted"],
-                          activebackground=t["card"],
-                          activeforeground=t["accent"])
-        self._activate_nav(getattr(self, "_active_page", "upload"))
+    def _reset_bg_colour(self):
+        """Reset background to the default white."""
+        self._apply_bg_colour("#FFFFFF")
+
+    def _apply_bg_colour(self, colour):
+        """Apply a new background colour to all relevant widgets."""
+        T["bg"] = colour
+        self.bg_swatch.configure(bg=colour)
+        self.main_frame.configure(bg=colour)
+        self.container.configure(bg=colour)
+
+        # Update all page frames and their direct children
         for page in self.pages.values():
-            self._recolor_widget(page, t)
+            try:
+                page.configure(bg=colour)
+            except Exception:
+                pass
+            for child in page.winfo_children():
+                try:
+                    # Only recolour Frame widgets that are direct children
+                    # (they are the "outer" wrapper frames, not the dark cards)
+                    if child.__class__.__name__ == "Frame":
+                        child.configure(bg=colour)
+                except Exception:
+                    pass
 
-    def _recolor_widget(self, widget, t):
-        wclass = widget.__class__.__name__
+        # Also update summary stat row on Analysis page
         try:
-            if wclass == "Frame":
-                widget.configure(bg=t["bg"]
-                                 if widget.master == self.container else t["card"])
-            elif wclass == "Label":
-                pbg = widget.master.cget("bg") if widget.master else t["card"]
-                widget.configure(bg=pbg)
-                fg = widget.cget("fg")
-                if fg in [th["accent"] for th in THEMES.values()]:
-                    widget.configure(fg=t["accent"])
-                elif fg in [th["muted"] for th in THEMES.values()]:
-                    widget.configure(fg=t["muted"])
-                elif fg in [th["pass_c"] for th in THEMES.values()]:
-                    widget.configure(fg=t["pass_c"])
-                elif fg in [th["fail_c"] for th in THEMES.values()]:
-                    widget.configure(fg=t["fail_c"])
-                else:
-                    widget.configure(fg=t["text"])
-            elif wclass == "Button":
-                bg = widget.cget("bg")
-                if bg in [th["accent"] for th in THEMES.values()]:
-                    widget.configure(bg=t["accent"], fg=t["btn_fg"],
-                                     activebackground=t["accent2"])
-                elif bg in [th["pass_c"] for th in THEMES.values()]:
-                    widget.configure(bg=t["pass_c"], fg="#FFFFFF")
-                else:
-                    widget.configure(bg=t["card2"], fg=t["text"],
-                                     activebackground=t["border"])
+            self.summary_row.configure(bg=colour)
         except Exception:
             pass
-        for child in widget.winfo_children():
-            self._recolor_widget(child, t)
+        try:
+            self.dash_summary.configure(bg=colour)
+            self.chart_frame.configure(bg=colour)
+        except Exception:
+            pass
 
-    # ── NAVIGATION ─────────────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # NAVIGATION HELPERS
+    # ──────────────────────────────────────────────────────────
 
     def _activate_nav(self, key):
         self._active_page = key
-        t = THEMES[self._current_theme]
         for k, btn in self.nav_buttons.items():
-            btn.configure(bg=t["card"] if k == key else t["sidebar"],
-                          fg=t["accent"] if k == key else t["muted"])
+            if k == key:
+                btn.configure(bg=T["card"], fg=T["accent"])
+            else:
+                btn.configure(bg=T["sidebar"], fg=T["muted"])
 
     def _show_page(self, key, title, subtitle):
         for p in self.pages.values():
@@ -694,9 +702,8 @@ class BankProfilingApp(tk.Tk):
             cleaned    = clean_data(self.raw_df.copy())
             calculated = calculate_ratios(cleaned)
             self.df    = check_compliance(calculated)
-            t = THEMES[self._current_theme]
             self.analyze_btn.config(text="✔  Analysis Complete",
-                                    bg=t["pass_c"], fg="#FFFFFF")
+                                    bg=T["pass_c"], fg="#FFFFFF")
         return True
 
     def _show_analysis(self):
@@ -720,66 +727,68 @@ class BankProfilingApp(tk.Tk):
                         "Generate and download individual bank reports")
         self._populate_reports()
 
-    # ── PAGE: UPLOAD ───────────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # PAGE: UPLOAD
+    # ──────────────────────────────────────────────────────────
 
     def _build_upload_page(self):
-        t = THEMES[self._current_theme]
-        page = tk.Frame(self.container, bg=t["bg"])
+        page = tk.Frame(self.container, bg=T["bg"])
         self.pages["upload"] = page
 
-        card = tk.Frame(page, bg=t["card"])
+        card = tk.Frame(page, bg=T["card"])
         card.pack(fill="x", pady=(10, 16))
 
         tk.Label(card, text="Step 1 — Upload your bank data file",
-                 font=FONT_BOLD, bg=t["card"], fg=t["accent"]).pack(
+                 font=FONT_BOLD, bg=T["card"], fg=T["accent"]).pack(
                  anchor="w", padx=20, pady=(18, 4))
         tk.Label(card,
-                 text="Accepted: CSV (.csv), Excel (.xlsx/.xls), "
-                      "PDF (.pdf — real table, not scanned), Word (.docx — first table used).",
-                 font=FONT_SMALL, bg=t["card"], fg=t["muted"],
+                 text="Accepted formats: CSV (.csv), Excel (.xlsx/.xls), "
+                      "PDF (.pdf — real table, not scanned image), "
+                      "Word (.docx — first table used).",
+                 font=FONT_SMALL, bg=T["card"], fg=T["muted"],
                  wraplength=750, justify="left").pack(anchor="w", padx=20, pady=(0, 4))
         tk.Label(card,
                  text="Required columns: bank_name, year, total_assets_bn_tzs, "
                       "net_profit_bn_tzs, equity_bn_tzs, capital_bn_tzs, "
                       "risk_weighted_assets_bn_tzs, npl_bn_tzs, total_loans_bn_tzs, "
                       "liquid_assets_bn_tzs, short_term_liabilities_bn_tzs",
-                 font=FONT_SMALL, bg=t["card"], fg=t["muted"],
+                 font=FONT_SMALL, bg=T["card"], fg=T["muted"],
                  wraplength=750, justify="left").pack(anchor="w", padx=20, pady=(0, 14))
 
-        btn_row = tk.Frame(card, bg=t["card"])
+        btn_row = tk.Frame(card, bg=T["card"])
         btn_row.pack(anchor="w", padx=20, pady=(0, 18))
 
         tk.Button(btn_row, text="  Browse File (CSV / Excel / PDF / Word)",
-                  font=FONT_BOLD, bg=t["accent"], fg=t["btn_fg"],
-                  padx=16, pady=9, bd=0, cursor="hand2",
-                  activebackground=t["accent2"],
+                  font=FONT_BOLD,
+                  bg=T["accent"], fg=T["btn_fg"], padx=16, pady=9, bd=0,
+                  cursor="hand2", activebackground=T["accent2"],
                   command=self._browse_file).pack(side="left", padx=(0, 10))
-
         tk.Button(btn_row, text="  Use Sample Data", font=FONT_LABEL,
-                  bg=t["card2"], fg=t["text"], padx=16, pady=9, bd=0,
-                  cursor="hand2", activebackground=t["border"],
+                  bg=T["card2"], fg=T["text"], padx=16, pady=9, bd=0,
+                  cursor="hand2", activebackground=T["border"],
                   command=self._load_sample).pack(side="left")
 
         self.file_label = tk.Label(card, text="No file selected",
-                                   font=FONT_SMALL, bg=t["card"], fg=t["muted"])
+                                   font=FONT_SMALL, bg=T["card"], fg=T["muted"])
         self.file_label.pack(anchor="w", padx=20, pady=(0, 12))
 
         self.analyze_btn = tk.Button(
             page, text="  Analyze Data",
             font=("Helvetica", 11, "bold"),
-            bg=t["card2"], fg=t["muted"],
+            bg=T["card2"], fg=T["muted"],
             padx=24, pady=11, bd=0,
             cursor="hand2", state="disabled",
-            activebackground=t["accent2"],
+            activebackground=T["accent2"],
             command=self._run_analysis)
         self.analyze_btn.pack(anchor="w", pady=(0, 16))
 
-        preview_card = tk.Frame(page, bg=t["card"])
+        preview_card = tk.Frame(page, bg=T["card"])
         preview_card.pack(fill="both", expand=True)
         tk.Label(preview_card, text="Data Preview",
-                 font=FONT_BOLD, bg=t["card"], fg=t["accent"]).pack(
+                 font=FONT_BOLD, bg=T["card"], fg=T["accent"]).pack(
                  anchor="w", padx=20, pady=(14, 6))
-        tf = tk.Frame(preview_card, bg=t["card"])
+
+        tf = tk.Frame(preview_card, bg=T["card"])
         tf.pack(fill="both", expand=True, padx=20, pady=(0, 16))
         self.preview_tree = self._make_tree(tf, [
             "Bank", "Year", "Assets", "Net Profit", "Equity",
@@ -798,21 +807,19 @@ class BankProfilingApp(tk.Tk):
                 ("Word files",  "*.docx"),
                 ("All files",   "*.*"),
             ])
-        if not path:
-            return
-        ext = os.path.splitext(path)[1].lower()
-        if ext in (".xlsx", ".xls"):
-            self._load_excel(path)
-        elif ext == ".pdf":
-            self._load_pdf(path)
-        elif ext == ".docx":
-            self._load_word(path)
-        elif ext == ".doc":
-            messagebox.showerror("Unsupported",
-                "Old .doc files are not supported.\n"
-                "Please save as .docx and try again.")
-        else:
-            self._load_csv(path)
+        if path:
+            ext = os.path.splitext(path)[1].lower()
+            if ext in (".xlsx", ".xls"):
+                self._load_excel(path)
+            elif ext == ".pdf":
+                self._load_pdf(path)
+            elif ext == ".docx":
+                self._load_word(path)
+            elif ext == ".doc":
+                messagebox.showerror("Unsupported",
+                    "Old .doc files not supported. Please save as .docx.")
+            else:
+                self._load_csv(path)
 
     def _load_sample(self):
         p = os.path.join("data", "tz_bank_performance.csv")
@@ -834,17 +841,18 @@ class BankProfilingApp(tk.Tk):
         df, clean_issues = clean_data(df, report=True)
         df = calculate_ratios(df)
         self._last_clean_issues = clean_issues
+
         self.raw_df = df
         self.df     = None
 
-        t = THEMES[self._current_theme]
-        self.analyze_btn.config(text="  Analyze Data", bg=t["accent"],
-                                fg=t["btn_fg"], state="normal",
-                                activebackground=t["accent2"])
+        self.analyze_btn.config(
+            text="  Analyze Data", bg=T["accent"],
+            fg=T["btn_fg"], state="normal",
+            activebackground=T["accent2"])
         self.file_label.config(
             text=f"✔  {os.path.basename(path)}  —  "
                  f"{len(df)} rows, {df['bank_name'].nunique()} banks",
-            fg=t["pass_c"])
+            fg=T["pass_c"])
         self._fill_preview(df)
         self.status_var.set(
             f"File loaded\n{df['bank_name'].nunique()} banks\n"
@@ -855,8 +863,9 @@ class BankProfilingApp(tk.Tk):
         try:
             df = pd.read_csv(path)
             df = self._prepare_loaded_frame(df, path)
-            if df is not None:
-                self._show_load_report(df, path)
+            if df is None:
+                return
+            self._show_load_report(df, path)
         except Exception as e:
             messagebox.showerror("Error Loading File", str(e))
 
@@ -864,8 +873,9 @@ class BankProfilingApp(tk.Tk):
         try:
             df = pd.read_excel(path)
             df = self._prepare_loaded_frame(df, path)
-            if df is not None:
-                self._show_load_report(df, path)
+            if df is None:
+                return
+            self._show_load_report(df, path)
         except Exception as e:
             messagebox.showerror("Error Loading File", str(e))
 
@@ -879,8 +889,9 @@ class BankProfilingApp(tk.Tk):
         except Exception as e:
             messagebox.showerror("Error Loading PDF", str(e)); return
         df = self._prepare_loaded_frame(df, path)
-        if df is not None:
-            self._show_load_report(df, path)
+        if df is None:
+            return
+        self._show_load_report(df, path)
 
     def _load_word(self, path):
         try:
@@ -892,20 +903,21 @@ class BankProfilingApp(tk.Tk):
         except Exception as e:
             messagebox.showerror("Error Loading Word Document", str(e)); return
         df = self._prepare_loaded_frame(df, path)
-        if df is not None:
-            self._show_load_report(df, path)
+        if df is None:
+            return
+        self._show_load_report(df, path)
 
     def _show_load_report(self, df, path):
         clean_issues = getattr(self, "_last_clean_issues", [])
-        has_warnings = any("[WARNING]" in l for l in clean_issues)
-        has_fixes    = any("[FIXED]"   in l for l in clean_issues)
+        has_warnings = any("[WARNING]" in line for line in clean_issues)
+        has_fixes    = any("[FIXED]"   in line for line in clean_issues)
         if has_fixes or has_warnings:
             report_text = (
                 f"File loaded: {os.path.basename(path)}\n"
                 f"Rows: {len(df)}  |  Banks: {df['bank_name'].nunique()}\n"
                 f"\n--- DATA CLEANING REPORT ---\n"
                 + "\n".join(clean_issues)
-                + "\n\nRatios calculated automatically from the uploaded data."
+                + "\n\nRatios were calculated automatically."
             )
             if has_warnings:
                 messagebox.showwarning("Data Cleaned — Action Needed", report_text)
@@ -934,9 +946,8 @@ class BankProfilingApp(tk.Tk):
             cleaned = clean_data(self.raw_df.copy())
             cleaned = calculate_ratios(cleaned)
             self.df = check_compliance(cleaned)
-            t = THEMES[self._current_theme]
             self.analyze_btn.config(text="✔  Analysis Complete",
-                                    bg=t["pass_c"], fg="#FFFFFF")
+                                    bg=T["pass_c"], fg="#FFFFFF")
             n_fail = len(self.df[self.df["failed_count"] > 0]["bank_name"].unique())
             self.status_var.set(
                 f"Analysis done\n{self.df['bank_name'].nunique()} banks\n"
@@ -946,21 +957,22 @@ class BankProfilingApp(tk.Tk):
         except Exception as e:
             messagebox.showerror("Analysis Error", str(e))
 
-    # ── PAGE: ANALYSIS ─────────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # PAGE: ANALYSIS
+    # ──────────────────────────────────────────────────────────
 
     def _build_analysis_page(self):
-        t = THEMES[self._current_theme]
-        page = tk.Frame(self.container, bg=t["bg"])
+        page = tk.Frame(self.container, bg=T["bg"])
         self.pages["analysis"] = page
 
-        self.summary_row = tk.Frame(page, bg=t["bg"])
+        self.summary_row = tk.Frame(page, bg=T["bg"])
         self.summary_row.pack(fill="x", pady=(0, 14))
 
-        filter_card = tk.Frame(page, bg=t["card"])
+        filter_card = tk.Frame(page, bg=T["card"])
         filter_card.pack(fill="x", pady=(0, 10))
 
         tk.Label(filter_card, text="Year:", font=FONT_BOLD,
-                 bg=t["card"], fg=t["muted"]).pack(side="left", padx=(16, 6), pady=12)
+                 bg=T["card"], fg=T["muted"]).pack(side="left", padx=(16, 6), pady=12)
         self.year_var = tk.StringVar(value="All")
         self.year_combo = ttk.Combobox(filter_card, textvariable=self.year_var,
                                        width=10, state="readonly",
@@ -969,7 +981,7 @@ class BankProfilingApp(tk.Tk):
         self.year_combo.bind("<<ComboboxSelected>>", lambda e: self._populate_analysis())
 
         tk.Label(filter_card, text="Status:", font=FONT_BOLD,
-                 bg=t["card"], fg=t["muted"]).pack(side="left", padx=(20, 6))
+                 bg=T["card"], fg=T["muted"]).pack(side="left", padx=(20, 6))
         self.status_filter = tk.StringVar(value="All")
         ttk.Combobox(filter_card, textvariable=self.status_filter,
                      values=["All", "Excellent", "Very Good", "Good", "Bad", "Very Bad"],
@@ -977,40 +989,41 @@ class BankProfilingApp(tk.Tk):
                      style="App.TCombobox").pack(side="left", pady=12)
         self.status_filter.trace("w", lambda *a: self._populate_analysis())
 
-        legend_card = tk.Frame(page, bg=t["card"])
+        legend_card = tk.Frame(page, bg=T["card"])
         legend_card.pack(fill="x", pady=(0, 6))
         tk.Label(legend_card, text="Cell colours:",
-                 font=FONT_SMALL, bg=t["card"], fg=t["muted"]).pack(
+                 font=FONT_SMALL, bg=T["card"], fg=T["muted"]).pack(
                  side="left", padx=(16, 8))
         tk.Label(legend_card, text="  Blue = ratio met  ",
-                 font=FONT_SMALL, bg=t["pass_c"], fg="#FFFFFF").pack(
+                 font=FONT_SMALL, bg=T["pass_c"], fg="#FFFFFF").pack(
                  side="left", padx=2, pady=4)
         tk.Label(legend_card, text="  Red = ratio failed  ",
-                 font=FONT_SMALL, bg=t["fail_c"], fg="#FFFFFF").pack(
+                 font=FONT_SMALL, bg=T["fail_c"], fg="#FFFFFF").pack(
                  side="left", padx=2, pady=4)
         for tier_key, tier_label in [
-            ("tier_excellent", "Excellent"), ("tier_verygood", "Very Good"),
-            ("tier_good", "Good"), ("tier_bad", "Bad"), ("tier_verybad", "Very Bad"),
+            ("tier_excellent", "Excellent"), ("tier_verygood",  "Very Good"),
+            ("tier_good",      "Good"),      ("tier_bad",       "Bad"),
+            ("tier_verybad",   "Very Bad"),
         ]:
             tk.Label(legend_card, text=f"  {tier_label}  ",
-                     font=FONT_SMALL, bg=t[tier_key], fg="#FFFFFF").pack(
+                     font=FONT_SMALL, bg=T[tier_key], fg="#FFFFFF").pack(
                      side="left", padx=2, pady=4)
 
-        table_card = tk.Frame(page, bg=t["card"])
+        table_card = tk.Frame(page, bg=T["card"])
         table_card.pack(fill="both", expand=True)
         tk.Label(table_card, text="Compliance Results",
-                 font=FONT_BOLD, bg=t["card"], fg=t["accent"]).pack(
+                 font=FONT_BOLD, bg=T["card"], fg=T["accent"]).pack(
                  anchor="w", padx=16, pady=(14, 6))
-        tf = tk.Frame(table_card, bg=t["card"])
+
+        tf = tk.Frame(table_card, bg=T["card"])
         tf.pack(fill="both", expand=True, padx=16, pady=(0, 16))
         self.analysis_table_frame = tf
 
     def _populate_analysis(self):
         if self.df is None:
             return
-        t  = THEMES[self._current_theme]
-        df = self.df.copy()
 
+        df = self.df.copy()
         years = ["All"] + sorted(df["year"].unique().tolist())
         self.year_combo["values"] = years
 
@@ -1027,26 +1040,21 @@ class BankProfilingApp(tk.Tk):
               if self.year_var.get() == "All"
               else self.df[self.df["year"] == int(self.year_var.get())])
 
-        total   = yr["bank_name"].nunique()
-        excell  = int((yr["performance"] == "Excellent").sum())
-        avg_car = yr["capital_adequacy_pct"].mean()
-        n_fail  = int((yr["failed_count"] > 0).sum())
-
         for label, val, color in [
-            ("Banks Monitored", str(total),        t["text"]),
-            ("Excellent",       str(excell),       t["tier_excellent"]),
-            ("With Violations", str(n_fail),       t["tier_bad"]),
-            ("Avg CAR",         f"{avg_car:.1f}%", t["accent"]),
+            ("Banks Monitored", str(yr["bank_name"].nunique()),        T["text"]),
+            ("Excellent",       str(int((yr["performance"] == "Excellent").sum())), T["tier_excellent"]),
+            ("With Violations", str(int((yr["failed_count"] > 0).sum())),           T["tier_bad"]),
+            ("Avg CAR",         f"{yr['capital_adequacy_pct'].mean():.1f}%",        T["accent"]),
         ]:
-            card = tk.Frame(self.summary_row, bg=t["card"], padx=22, pady=14)
+            card = tk.Frame(self.summary_row, bg=T["card"], padx=22, pady=14)
             card.pack(side="left", fill="y", padx=(0, 12))
             tk.Frame(card, bg=color, width=4, height=44).pack(side="left", padx=(0, 12))
-            inner = tk.Frame(card, bg=t["card"])
+            inner = tk.Frame(card, bg=T["card"])
             inner.pack(side="left")
             tk.Label(inner, text=label, font=FONT_SMALL,
-                     bg=t["card"], fg=t["muted"]).pack(anchor="w")
+                     bg=T["card"], fg=T["muted"]).pack(anchor="w")
             tk.Label(inner, text=val, font=("Helvetica", 22, "bold"),
-                     bg=t["card"], fg=color).pack(anchor="w")
+                     bg=T["card"], fg=color).pack(anchor="w")
 
         for w in self.analysis_table_frame.winfo_children():
             w.destroy()
@@ -1063,12 +1071,12 @@ class BankProfilingApp(tk.Tk):
         }
 
         canvas  = tk.Canvas(self.analysis_table_frame,
-                            bg=t["card"], highlightthickness=0)
+                            bg=T["card"], highlightthickness=0)
         scrolly = ttk.Scrollbar(self.analysis_table_frame,
                                 orient="vertical", command=canvas.yview)
         scrollx = ttk.Scrollbar(self.analysis_table_frame,
                                 orient="horizontal", command=canvas.xview)
-        inner_frame = tk.Frame(canvas, bg=t["card"])
+        inner_frame = tk.Frame(canvas, bg=T["card"])
         inner_frame.bind("<Configure>",
             lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.create_window((0, 0), window=inner_frame, anchor="nw")
@@ -1080,7 +1088,7 @@ class BankProfilingApp(tk.Tk):
         col_widths = [120, 55, 60, 60, 60, 60, 60, 100, 180]
         for c, (hdr, w) in enumerate(zip(col_headers, col_widths)):
             tk.Label(inner_frame, text=hdr, font=FONT_BOLD,
-                     bg=t["card2"], fg=t["accent"],
+                     bg=T["card2"], fg=T["accent"],
                      width=w // 8, anchor="center",
                      relief="flat", padx=4, pady=6).grid(
                      row=0, column=c, padx=1, pady=1, sticky="ew")
@@ -1089,60 +1097,63 @@ class BankProfilingApp(tk.Tk):
             "capital_adequacy_pct", "npl_ratio_pct", "roa_pct",
             "liquidity_ratio_pct", "roe_pct",
         ]
+
         for row_idx, (_, r) in enumerate(df.iterrows(), start=1):
-            row_bg = t["card"] if row_idx % 2 == 0 else t["card2"]
+            row_bg = T["card"] if row_idx % 2 == 0 else T["card2"]
 
             tk.Label(inner_frame, text=r["bank_name"],
-                     font=FONT_SMALL, bg=row_bg, fg=t["text"],
+                     font=FONT_SMALL, bg=row_bg, fg=T["text"],
                      anchor="w", padx=6, pady=5).grid(
                      row=row_idx, column=0, padx=1, pady=1, sticky="ew")
             tk.Label(inner_frame, text=str(int(r["year"])),
-                     font=FONT_SMALL, bg=row_bg, fg=t["text"],
+                     font=FONT_SMALL, bg=row_bg, fg=T["text"],
                      anchor="center", pady=5).grid(
                      row=row_idx, column=1, padx=1, pady=1, sticky="ew")
 
             for col_offset, ratio in enumerate(ratio_display_order):
                 val    = r[ratio]
                 passed = r[f"{ratio}_pass"]
-                cell_bg = t["pass_c"] if passed else t["fail_c"]
+                cell_bg = T["pass_c"] if passed else T["fail_c"]
                 tk.Label(inner_frame, text=f"{val:.1f}",
                          font=FONT_SMALL, bg=cell_bg, fg="#FFFFFF",
                          anchor="center", pady=5).grid(
                          row=row_idx, column=2 + col_offset,
                          padx=1, pady=1, sticky="ew")
 
-            tier     = r["performance"]
-            tier_bg  = t[tier_colour_key.get(tier, "tier_bad")]
+            tier = r["performance"]
             tk.Label(inner_frame, text=tier,
-                     font=FONT_BOLD, bg=tier_bg, fg="#FFFFFF",
-                     anchor="center", pady=5).grid(
+                     font=FONT_BOLD, bg=T[tier_colour_key.get(tier, "tier_bad")],
+                     fg="#FFFFFF", anchor="center", pady=5).grid(
                      row=row_idx, column=7, padx=1, pady=1, sticky="ew")
 
             if r["failed_count"] == 0:
                 failed_str = "All ratios met"
-                failed_fg  = t["tier_excellent"]
+                failed_fg  = T["tier_excellent"]
             else:
-                failed     = [s for rat, s in ratio_short.items() if not r[f"{rat}_pass"]]
+                failed     = [short for ratio, short in ratio_short.items()
+                              if not r[f"{ratio}_pass"]]
                 failed_str = ", ".join(failed)
-                failed_fg  = t["fail_c"]
+                failed_fg  = T["fail_c"]
+
             tk.Label(inner_frame, text=failed_str,
                      font=FONT_SMALL, bg=row_bg, fg=failed_fg,
                      anchor="w", padx=6, pady=5).grid(
                      row=row_idx, column=8, padx=1, pady=1, sticky="ew")
 
-    # ── PAGE: DASHBOARD ────────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # PAGE: DASHBOARD
+    # ──────────────────────────────────────────────────────────
 
     def _build_dashboard_page(self):
-        t = THEMES[self._current_theme]
-        page = tk.Frame(self.container, bg=t["bg"])
+        page = tk.Frame(self.container, bg=T["bg"])
         self.pages["dashboard"] = page
 
-        ctrl = tk.Frame(page, bg=t["card"])
+        ctrl = tk.Frame(page, bg=T["card"])
         ctrl.pack(fill="x", pady=(0, 8))
 
         tk.Label(ctrl, text="Year:", font=FONT_BOLD,
-                 bg=t["card"], fg=t["muted"]).pack(side="left", padx=(16, 6), pady=12)
-        self.dash_year_var = tk.StringVar(value="Latest")
+                 bg=T["card"], fg=T["muted"]).pack(side="left", padx=(16, 6), pady=12)
+        self.dash_year_var = tk.StringVar(value="")
         self.dash_year_combo = ttk.Combobox(ctrl, textvariable=self.dash_year_var,
                                              width=10, state="readonly",
                                              style="App.TCombobox")
@@ -1151,7 +1162,7 @@ class BankProfilingApp(tk.Tk):
                                   lambda e: self._force_redraw_dashboard())
 
         tk.Label(ctrl, text="View:", font=FONT_BOLD,
-                 bg=t["card"], fg=t["muted"]).pack(side="left", padx=(0, 6))
+                 bg=T["card"], fg=T["muted"]).pack(side="left", padx=(0, 6))
         self.dash_mode_var = tk.StringVar(value="Bar Chart")
         ttk.Combobox(ctrl, textvariable=self.dash_mode_var,
                      values=["Bar Chart", "Trend Lines"],
@@ -1160,14 +1171,14 @@ class BankProfilingApp(tk.Tk):
         self.dash_mode_var.trace("w", lambda *a: self._force_redraw_dashboard())
 
         tk.Button(ctrl, text="  Save PNG", font=FONT_LABEL,
-                  bg=t["card2"], fg=t["text"], padx=12, pady=7, bd=0,
-                  cursor="hand2", activebackground=t["border"],
+                  bg=T["card2"], fg=T["text"], padx=12, pady=7, bd=0,
+                  cursor="hand2", activebackground=T["border"],
                   command=self._save_dashboard).pack(side="right", padx=14)
 
-        self.dash_summary = tk.Frame(page, bg=t["bg"])
+        self.dash_summary = tk.Frame(page, bg=T["bg"])
         self.dash_summary.pack(fill="x", pady=(0, 4))
 
-        self.chart_frame = tk.Frame(page, bg=t["bg"])
+        self.chart_frame = tk.Frame(page, bg=T["bg"])
         self.chart_frame.pack(fill="both", expand=True)
 
     def _force_redraw_dashboard(self):
@@ -1181,26 +1192,30 @@ class BankProfilingApp(tk.Tk):
     def _draw_dashboard(self):
         if self.df is None:
             return
-        t = THEMES[self._current_theme]
 
-        years = ["Latest"] + sorted(self.df["year"].unique().tolist(), reverse=True)
-        self.dash_year_combo["values"] = years
-        sel         = self.dash_year_var.get()
-        chosen_year = self.df["year"].max() if sel == "Latest" else int(sel)
+        available_years = sorted(self.df["year"].unique().tolist(), reverse=True)
+        self.dash_year_combo["values"] = available_years
+
+        current_sel = self.dash_year_var.get()
+        if current_sel == "" or (current_sel.isdigit() and int(current_sel) not in available_years):
+            self.dash_year_var.set(str(available_years[0]))
+
+        chosen_year = int(self.dash_year_var.get())
 
         for w in self.chart_frame.winfo_children():
             w.destroy()
         for w in self.dash_summary.winfo_children():
             w.destroy()
 
-        tier_symbols    = {"Excellent": "★", "Very Good": "✔", "Good": "~",
-                           "Bad": "!", "Very Bad": "✘"}
-        tier_colour_key = {"Excellent": "tier_excellent", "Very Good": "tier_verygood",
-                           "Good": "tier_good", "Bad": "tier_bad", "Very Bad": "tier_verybad"}
+        tier_symbols   = {"Excellent": "★", "Very Good": "✔", "Good": "~", "Bad": "!", "Very Bad": "✘"}
+        tier_colour_key = {
+            "Excellent": "tier_excellent", "Very Good": "tier_verygood",
+            "Good": "tier_good", "Bad": "tier_bad", "Very Bad": "tier_verybad",
+        }
 
         for _, r in self.df[self.df["year"] == chosen_year].iterrows():
             tier   = r["performance"]
-            color  = t[tier_colour_key.get(tier, "tier_bad")]
+            color  = T[tier_colour_key.get(tier, "tier_bad")]
             symbol = tier_symbols.get(tier, "?")
             short  = r["bank_name"].split()[0]
             tk.Label(self.dash_summary,
@@ -1210,72 +1225,80 @@ class BankProfilingApp(tk.Tk):
                      padx=4, pady=4).pack(side="left", padx=3, pady=4)
 
         if self.dash_mode_var.get() == "Bar Chart":
-            self._draw_bar_chart(chosen_year, t)
+            self._draw_bar_chart(chosen_year)
         else:
-            self._draw_trend_lines(t)
+            self._draw_trend_lines()
 
-    def _draw_bar_chart(self, chosen_year, t):
-        df    = self.df[self.df["year"] == chosen_year].sort_values(
+    def _draw_bar_chart(self, chosen_year):
+        df = self.df[self.df["year"] == chosen_year].sort_values(
             "capital_adequacy_pct", ascending=False)
         short  = [n.split()[0] for n in df["bank_name"]]
         ratios = list(BOT_THRESHOLDS.keys())
 
         plt.rcParams.update({
-            "figure.facecolor": t["chart_bg"], "axes.facecolor": t["chart_bg"],
-            "axes.edgecolor": t["border"], "axes.labelcolor": t["muted"],
-            "xtick.color": t["muted"], "ytick.color": t["muted"],
-            "text.color": t["text"], "grid.color": t["chart_gr"],
+            "figure.facecolor": T["chart_bg"],
+            "axes.facecolor":   T["chart_bg"],
+            "axes.edgecolor":   T["border"],
+            "axes.labelcolor":  T["muted"],
+            "xtick.color":      T["muted"],
+            "ytick.color":      T["muted"],
+            "text.color":       T["text"],
+            "grid.color":       T["chart_gr"],
         })
 
         fig, axes = plt.subplots(2, 3, figsize=(13, 7))
-        fig.patch.set_facecolor(t["chart_bg"])
+        fig.patch.set_facecolor(T["chart_bg"])
         fig.suptitle(f"Tanzania Banks — Performance Dashboard  ·  {chosen_year}",
-                     fontsize=13, fontweight="bold", color=t["text"], y=0.99)
+                     fontsize=13, fontweight="bold", color=T["text"], y=0.99)
 
         for i, ratio in enumerate(ratios):
             ax   = axes.flatten()[i]
             vals = df[ratio].tolist()
-            colors = [t["pass_c"] if r else t["fail_c"]
+            colors = [T["pass_c"] if r else T["fail_c"]
                       for r in df[f"{ratio}_pass"].tolist()]
             bars = ax.bar(short, vals, color=colors,
-                          edgecolor=t["chart_bg"], linewidth=0.8, width=0.6)
+                          edgecolor=T["chart_bg"], linewidth=0.8, width=0.6)
+
             info = BOT_THRESHOLDS[ratio]
             tval = info["min"] if info["min"] else info["max"]
             tlbl = f"Min {info['min']}%" if info["min"] else f"Max {info['max']}%"
-            ax.axhline(tval, color=t["accent"], linestyle="--",
+            ax.axhline(tval, color=T["accent"], linestyle="--",
                        linewidth=1.5, label=tlbl, alpha=0.9)
+
             for bar, v in zip(bars, vals):
                 ax.text(bar.get_x() + bar.get_width() / 2,
                         bar.get_height() + 0.08, f"{v:.1f}",
                         ha="center", va="bottom", fontsize=7,
-                        fontweight="bold", color=t["text"])
+                        fontweight="bold", color=T["text"])
+
             ax.set_title(info["label"], fontsize=9, fontweight="bold",
-                         color=t["accent"], pad=6)
-            ax.set_facecolor(t["chart_bg"])
+                         color=T["accent"], pad=6)
+            ax.set_facecolor(T["chart_bg"])
             ax.set_ylim(0, max(vals) * 1.28)
             ax.tick_params(axis="x", rotation=30, labelsize=7)
             ax.tick_params(axis="y", labelsize=7)
-            ax.legend(fontsize=7, framealpha=0, labelcolor=t["muted"])
+            ax.legend(fontsize=7, framealpha=0, labelcolor=T["muted"])
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
-            ax.spines["left"].set_color(t["border"])
-            ax.spines["bottom"].set_color(t["border"])
-            ax.yaxis.grid(True, color=t["chart_gr"], linewidth=0.5)
+            ax.spines["left"].set_color(T["border"])
+            ax.spines["bottom"].set_color(T["border"])
+            ax.yaxis.grid(True, color=T["chart_gr"], linewidth=0.5)
             ax.set_axisbelow(True)
 
         axes.flatten()[5].set_visible(False)
-        p = mpatches.Patch(color=t["pass_c"], label="Ratio met BOT threshold")
-        f = mpatches.Patch(color=t["fail_c"], label="Ratio failed BOT threshold")
+        p = mpatches.Patch(color=T["pass_c"], label="Ratio met BOT threshold")
+        f = mpatches.Patch(color=T["fail_c"], label="Ratio failed BOT threshold")
         fig.legend(handles=[p, f], loc="lower right", ncol=2,
                    fontsize=9, bbox_to_anchor=(0.98, 0.02),
-                   framealpha=0, labelcolor=t["text"])
+                   framealpha=0, labelcolor=T["text"])
+
         plt.tight_layout(rect=[0, 0.04, 1, 0.97])
         self._current_fig = fig
         canvas = FigureCanvasTkAgg(fig, master=self.chart_frame)
         canvas.draw()
         canvas.get_tk_widget().pack(fill="both", expand=True)
 
-    def _draw_trend_lines(self, t):
+    def _draw_trend_lines(self):
         ratios = list(BOT_THRESHOLDS.keys())
         years  = sorted(self.df["year"].unique())
         banks  = list(self.df["bank_name"].unique())
@@ -1283,19 +1306,23 @@ class BankProfilingApp(tk.Tk):
                        for i, b in enumerate(banks)}
 
         plt.rcParams.update({
-            "figure.facecolor": t["chart_bg"], "axes.facecolor": t["chart_bg"],
-            "axes.edgecolor": t["border"], "axes.labelcolor": t["muted"],
-            "xtick.color": t["muted"], "ytick.color": t["muted"],
-            "text.color": t["text"], "grid.color": t["chart_gr"],
+            "figure.facecolor": T["chart_bg"],
+            "axes.facecolor":   T["chart_bg"],
+            "axes.edgecolor":   T["border"],
+            "axes.labelcolor":  T["muted"],
+            "xtick.color":      T["muted"],
+            "ytick.color":      T["muted"],
+            "text.color":       T["text"],
+            "grid.color":       T["chart_gr"],
         })
 
         fig, axes = plt.subplots(2, 3, figsize=(13, 7))
-        fig.patch.set_facecolor(t["chart_bg"])
+        fig.patch.set_facecolor(T["chart_bg"])
         fig.suptitle("Tanzania Banks — Performance Trends  (All Years)",
-                     fontsize=13, fontweight="bold", color=t["text"], y=0.99)
+                     fontsize=13, fontweight="bold", color=T["text"], y=0.99)
         fig.text(0.5, 0.955,
-                 "Note: Trend view shows all years. Use Bar Chart to filter by year.",
-                 ha="center", fontsize=8, color=t["muted"])
+                 "Note: Trend view always shows all years. Use Bar Chart to filter by year.",
+                 ha="center", fontsize=8, color=T["muted"])
 
         for i, ratio in enumerate(ratios):
             ax   = axes.flatten()[i]
@@ -1307,25 +1334,27 @@ class BankProfilingApp(tk.Tk):
                         marker="o", linewidth=2.2, markersize=6,
                         color=color, label=bank.split()[0],
                         markerfacecolor=color,
-                        markeredgecolor=t["chart_bg"],
+                        markeredgecolor=T["chart_bg"],
                         markeredgewidth=1.2)
+
             tval = info["min"] if info["min"] else info["max"]
             tlbl = f"BOT Min {info['min']}%" if info["min"] else f"BOT Max {info['max']}%"
-            ax.axhline(tval, color=t["accent"], linestyle="--",
+            ax.axhline(tval, color=T["accent"], linestyle="--",
                        linewidth=1.8, alpha=0.9, zorder=0)
             ax.text(years[0], tval + 0.2, tlbl,
-                    fontsize=6.5, color=t["accent"], alpha=0.85)
+                    fontsize=6.5, color=T["accent"], alpha=0.85)
+
             ax.set_title(info["label"], fontsize=9, fontweight="bold",
-                         color=t["accent"], pad=6)
-            ax.set_facecolor(t["chart_bg"])
+                         color=T["accent"], pad=6)
+            ax.set_facecolor(T["chart_bg"])
             ax.set_xticks(years)
             ax.tick_params(axis="x", labelsize=7)
             ax.tick_params(axis="y", labelsize=7)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
-            ax.spines["left"].set_color(t["border"])
-            ax.spines["bottom"].set_color(t["border"])
-            ax.yaxis.grid(True, color=t["chart_gr"], linewidth=0.5)
+            ax.spines["left"].set_color(T["border"])
+            ax.spines["bottom"].set_color(T["border"])
+            ax.yaxis.grid(True, color=T["chart_gr"], linewidth=0.5)
             ax.set_axisbelow(True)
 
         axes.flatten()[5].set_visible(False)
@@ -1333,7 +1362,8 @@ class BankProfilingApp(tk.Tk):
                    for b in banks]
         fig.legend(handles=handles, loc="lower right", ncol=4,
                    fontsize=8, bbox_to_anchor=(0.98, 0.01),
-                   framealpha=0, labelcolor=t["text"])
+                   framealpha=0, labelcolor=T["text"])
+
         plt.tight_layout(rect=[0, 0.06, 1, 0.97])
         self._current_fig = fig
         canvas = FigureCanvasTkAgg(fig, master=self.chart_frame)
@@ -1343,32 +1373,33 @@ class BankProfilingApp(tk.Tk):
     def _save_dashboard(self):
         if self._current_fig is None:
             return
-        t    = THEMES[self._current_theme]
         mode = self.dash_mode_var.get().replace(" ", "_").lower()
         year = self.dash_year_var.get()
         path = os.path.join(self.output_folder, f"dashboard_{mode}_{year}.png")
         self._current_fig.savefig(path, dpi=150, bbox_inches="tight",
-                                  facecolor=t["chart_bg"])
+                                  facecolor=T["chart_bg"])
         messagebox.showinfo("Saved", f"Dashboard saved:\n{path}")
 
-    # ── PAGE: PDF REPORTS ──────────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # PAGE: PDF REPORTS
+    # ──────────────────────────────────────────────────────────
 
     def _build_reports_page(self):
-        t = THEMES[self._current_theme]
-        page = tk.Frame(self.container, bg=t["bg"])
+        page = tk.Frame(self.container, bg=T["bg"])
         self.pages["reports"] = page
 
-        top = tk.Frame(page, bg=t["card"])
+        top = tk.Frame(page, bg=T["card"])
         top.pack(fill="x", pady=(0, 14))
+
         tk.Label(top, text="Choose a year and bank, then generate the PDF scorecard.",
-                 font=FONT_SMALL, bg=t["card"], fg=t["muted"]).pack(
+                 font=FONT_SMALL, bg=T["card"], fg=T["muted"]).pack(
                  anchor="w", padx=16, pady=(14, 6))
 
-        ctrl = tk.Frame(top, bg=t["card"])
+        ctrl = tk.Frame(top, bg=T["card"])
         ctrl.pack(anchor="w", padx=16, pady=(0, 14))
 
         tk.Label(ctrl, text="Year:", font=FONT_BOLD,
-                 bg=t["card"], fg=t["muted"]).pack(side="left", padx=(0, 6))
+                 bg=T["card"], fg=T["muted"]).pack(side="left", padx=(0, 6))
         self.pdf_year_var = tk.StringVar(value="All Years")
         self.pdf_year_combo = ttk.Combobox(ctrl, textvariable=self.pdf_year_var,
                                             width=12, state="readonly",
@@ -1376,25 +1407,24 @@ class BankProfilingApp(tk.Tk):
         self.pdf_year_combo.pack(side="left", padx=(0, 18))
 
         tk.Button(ctrl, text="  Generate All PDFs",
-                  font=FONT_BOLD, bg=t["accent"], fg=t["btn_fg"],
+                  font=FONT_BOLD, bg=T["accent"], fg=T["btn_fg"],
                   padx=14, pady=9, bd=0, cursor="hand2",
-                  activebackground=t["accent2"],
+                  activebackground=T["accent2"],
                   command=self._generate_all_pdfs).pack(side="left", padx=(0, 10))
-
         tk.Button(ctrl, text="  Open Downloads Folder",
-                  font=FONT_LABEL, bg=t["card2"], fg=t["text"],
+                  font=FONT_LABEL, bg=T["card2"], fg=T["text"],
                   padx=14, pady=9, bd=0, cursor="hand2",
-                  activebackground=t["border"],
+                  activebackground=T["border"],
                   command=self._open_folder).pack(side="left")
 
         self.reports_progress = tk.Label(top, text="", font=FONT_SMALL,
-                                         bg=t["card"], fg=t["accent"])
+                                         bg=T["card"], fg=T["accent"])
         self.reports_progress.pack(anchor="w", padx=16, pady=(0, 10))
 
-        list_card = tk.Frame(page, bg=t["card"])
+        list_card = tk.Frame(page, bg=T["card"])
         list_card.pack(fill="both", expand=True)
         tk.Label(list_card, text="Banks",
-                 font=FONT_BOLD, bg=t["card"], fg=t["accent"]).pack(
+                 font=FONT_BOLD, bg=T["card"], fg=T["accent"]).pack(
                  anchor="w", padx=16, pady=(14, 4))
 
         self.bank_tree = self._make_tree(list_card,
@@ -1402,33 +1432,30 @@ class BankProfilingApp(tk.Tk):
             row_tags=True)
         self.bank_tree.pack(fill="both", expand=True, padx=16, pady=(0, 8))
 
-        tk.Button(list_card, text="  Generate PDF for Selected Row",
-                  font=FONT_LABEL, bg=t["card2"], fg=t["text"],
+        tk.Button(list_card, text="  Generate PDF for Selected Bank",
+                  font=FONT_LABEL, bg=T["card2"], fg=T["text"],
                   padx=14, pady=9, bd=0, cursor="hand2",
-                  activebackground=t["border"],
+                  activebackground=T["border"],
                   command=self._generate_selected_pdf).pack(
                   anchor="w", padx=16, pady=(0, 14))
 
     def _populate_reports(self):
         if self.df is None:
             return
-        t = THEMES[self._current_theme]
 
         years = ["All Years"] + sorted(self.df["year"].unique().tolist())
         self.pdf_year_combo["values"] = years
-        if self.pdf_year_var.get() not in years:
+        if self.pdf_year_var.get() not in [str(y) for y in years]:
             self.pdf_year_var.set("All Years")
 
         for row in self.bank_tree.get_children():
             self.bank_tree.delete(row)
 
         sel_year = self.pdf_year_var.get()
-
-        # ── FIX 2: show ALL rows when "All Years" selected ───────
-        display_df = (self.df.copy()
-                      if sel_year == "All Years"
-                      else self.df[self.df["year"] == int(sel_year)].copy())
-        display_df = display_df.sort_values(["bank_name", "year"])
+        if sel_year == "All Years":
+            display_df = self.df.sort_values(["bank_name", "year"])
+        else:
+            display_df = self.df[self.df["year"] == int(sel_year)].sort_values("bank_name")
 
         tier_tag_map = {
             "Excellent": "excellent", "Very Good": "verygood",
@@ -1439,24 +1466,23 @@ class BankProfilingApp(tk.Tk):
             tier = r["performance"]
             tag  = tier_tag_map.get(tier, "bad")
             safe = r["bank_name"].replace(" ", "_").replace("/", "-")
-            ytag = f"_{int(r['year'])}" if sel_year != "All Years" else "_all_years"
+            yr   = int(r["year"])
             exists = os.path.exists(
-                os.path.join(self.output_folder, f"{safe}_scorecard{ytag}.pdf"))
+                os.path.join(self.output_folder, f"{safe}_scorecard_{yr}.pdf"))
             self.bank_tree.insert("", "end", tags=(tag,), values=(
-                r["bank_name"],
-                int(r["year"]),
-                r["performance"],
+                r["bank_name"], yr, r["performance"],
                 f"{r['capital_adequacy_pct']:.1f}%",
                 f"{r['npl_ratio_pct']:.1f}%",
                 f"{r['roa_pct']:.1f}%",
                 "✔ Ready" if exists else "Not yet",
             ))
 
-        self.bank_tree.tag_configure("excellent", foreground=t["tier_excellent"])
-        self.bank_tree.tag_configure("verygood",  foreground=t["tier_verygood"])
-        self.bank_tree.tag_configure("good",      foreground=t["tier_good"])
-        self.bank_tree.tag_configure("bad",        foreground=t["tier_bad"])
-        self.bank_tree.tag_configure("verybad",   foreground=t["tier_verybad"])
+        self.bank_tree.tag_configure("excellent", foreground=T["tier_excellent"])
+        self.bank_tree.tag_configure("verygood",  foreground=T["tier_verygood"])
+        self.bank_tree.tag_configure("good",      foreground=T["tier_good"])
+        self.bank_tree.tag_configure("bad",       foreground=T["tier_bad"])
+        self.bank_tree.tag_configure("verybad",   foreground=T["tier_verybad"])
+
         self.pdf_year_combo.bind("<<ComboboxSelected>>",
                                  lambda e: self._populate_reports())
 
@@ -1468,15 +1494,26 @@ class BankProfilingApp(tk.Tk):
 
         def task():
             try:
-                banks = self.df["bank_name"].unique()
-                for i, bank in enumerate(banks, 1):
-                    self.reports_progress.config(
-                        text=f"Generating {i}/{len(banks)}: {bank}...")
-                    generate_pdf_scorecard(
-                        bank,
-                        self.df[self.df["bank_name"] == bank],
-                        self.output_folder,
-                        year=year_arg)
+                if year_arg is None:
+                    banks = self.df["bank_name"].unique()
+                    for i, bank in enumerate(banks, 1):
+                        self.reports_progress.config(
+                            text=f"Generating {i}/{len(banks)}: {bank}...")
+                        generate_pdf_scorecard(
+                            bank,
+                            self.df[self.df["bank_name"] == bank],
+                            self.output_folder, year=None)
+                else:
+                    subset = self.df[self.df["year"] == year_arg]
+                    banks  = subset["bank_name"].unique()
+                    for i, bank in enumerate(banks, 1):
+                        self.reports_progress.config(
+                            text=f"Generating {i}/{len(banks)}: {bank} ({year_arg})...")
+                        generate_pdf_scorecard(
+                            bank,
+                            self.df[self.df["bank_name"] == bank],
+                            self.output_folder, year=year_arg)
+
                 lbl = sel_year if sel_year != "All Years" else "all years"
                 self.reports_progress.config(
                     text=f"✔  All {len(banks)} PDFs saved ({lbl})  →  "
@@ -1492,24 +1529,16 @@ class BankProfilingApp(tk.Tk):
             return
         sel = self.bank_tree.selection()
         if not sel:
-            messagebox.showwarning("Select a Row", "Click on a bank row first.")
+            messagebox.showwarning("Select a Bank", "Click on a bank row first.")
             return
         values    = self.bank_tree.item(sel[0])["values"]
         bank_name = str(values[0])
         row_year  = int(values[1])
-        sel_year  = self.pdf_year_var.get()
-
-        if sel_year == "All Years":
-            bank_df  = self.df[self.df["bank_name"] == bank_name]
-            year_arg = None
-        else:
-            bank_df  = self.df[(self.df["bank_name"] == bank_name) &
-                               (self.df["year"] == row_year)]
-            year_arg = row_year
-
         try:
-            path = generate_pdf_scorecard(bank_name, bank_df,
-                                          self.output_folder, year=year_arg)
+            path = generate_pdf_scorecard(
+                bank_name,
+                self.df[self.df["bank_name"] == bank_name],
+                self.output_folder, year=row_year)
             messagebox.showinfo("PDF Generated", f"Saved to:\n{path}")
             self._populate_reports()
         except Exception as e:
@@ -1525,12 +1554,14 @@ class BankProfilingApp(tk.Tk):
         else:
             subprocess.Popen(["xdg-open", folder])
 
-    # ── HELPER: styled Treeview ────────────────────────────────
+    # ──────────────────────────────────────────────────────────
+    # HELPER — styled Treeview with scrollbars
+    # ──────────────────────────────────────────────────────────
 
     def _make_tree(self, parent, columns, row_tags=False):
-        t     = THEMES[self._current_theme]
-        frame = tk.Frame(parent, bg=t["card"])
+        frame = tk.Frame(parent, bg=T["card"])
         frame.pack(fill="both", expand=True)
+
         vsb  = ttk.Scrollbar(frame, orient="vertical")
         hsb  = ttk.Scrollbar(frame, orient="horizontal")
         tree = ttk.Treeview(frame, columns=columns, show="headings",
@@ -1539,14 +1570,15 @@ class BankProfilingApp(tk.Tk):
                             xscrollcommand=hsb.set)
         vsb.config(command=tree.yview)
         hsb.config(command=tree.xview)
+
         for col in columns:
             tree.heading(col, text=col)
-            tree.column(col, width=110, anchor="center", minwidth=80)
-        vsb.pack(side="right", fill="y")
+            tree.column(col, width=115, anchor="center", minwidth=80)
+
+        vsb.pack(side="right",  fill="y")
         hsb.pack(side="bottom", fill="x")
         tree.pack(fill="both", expand=True)
         return tree
-
 
 # ============================================================
 # ENTRY POINT
